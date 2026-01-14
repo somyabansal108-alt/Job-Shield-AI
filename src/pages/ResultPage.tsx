@@ -1,69 +1,26 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Header } from "@/components/ui/Header";
 import { Footer } from "@/components/ui/Footer";
 import { Button } from "@/components/ui/button";
+import { AnalysisResult } from "@/lib/api/analyze";
 import {
   AlertTriangle,
   CheckCircle,
   XCircle,
   AlertCircle,
   Shield,
-  Building2,
-  CreditCard,
   FileWarning,
   ChevronDown,
   ChevronUp,
   Flag,
   Briefcase,
-  ExternalLink,
   Share2,
+  Eye,
 } from "lucide-react";
 
 type RiskLevel = "safe" | "suspicious" | "fake";
-
-// Mock result data
-const mockResult = {
-  riskLevel: "fake" as RiskLevel,
-  score: 87,
-  companyName: "TechCorp Solutions Pvt Ltd",
-  jobTitle: "Senior Software Developer",
-  salary: "₹15-25 LPA",
-  detectedIssues: [
-    {
-      category: "Payment Request",
-      severity: "high",
-      message: "Job requires ₹2,500 registration fee before interview",
-      details: "Legitimate companies never charge candidates for job applications or interviews.",
-    },
-    {
-      category: "Suspicious Phrases",
-      severity: "high",
-      message: "Contains 'Guaranteed placement' and 'No interview required'",
-      details: "These are common phrases used in job scams to lure victims.",
-    },
-    {
-      category: "Company Verification",
-      severity: "medium",
-      message: "Company website domain registered 15 days ago",
-      details: "New domains are often used for scam operations. Legitimate companies have established web presence.",
-    },
-    {
-      category: "QR Code Analysis",
-      severity: "high",
-      message: "UPI QR linked to personal account 'Rahul K' instead of company",
-      details: "Payment should go to official company accounts, not personal ones.",
-    },
-  ],
-  safetyAdvice: [
-    "Never pay any amount for job applications or interviews",
-    "Verify company details on official portals like MCA",
-    "Contact the company through official website, not provided numbers",
-    "Report this job if you received it via WhatsApp or Telegram",
-  ],
-  reportCount: 47,
-};
 
 const getRiskConfig = (level: RiskLevel) => {
   switch (level) {
@@ -95,12 +52,60 @@ const getRiskConfig = (level: RiskLevel) => {
 };
 
 const ResultPage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [expandedIssue, setExpandedIssue] = useState<number | null>(0);
-  const riskConfig = getRiskConfig(mockResult.riskLevel);
+  const [showExtractedText, setShowExtractedText] = useState(false);
+  const [animatedScore, setAnimatedScore] = useState(0);
+
+  // Get analysis result from navigation state
+  const analysisResult = location.state?.analysisResult as AnalysisResult | undefined;
+
+  // Redirect to scan page if no result
+  useEffect(() => {
+    if (!analysisResult) {
+      navigate("/scan");
+    }
+  }, [analysisResult, navigate]);
+
+  // Animate the score
+  useEffect(() => {
+    if (analysisResult) {
+      const target = analysisResult.riskScore;
+      const duration = 1500;
+      const startTime = Date.now();
+      
+      const animate = () => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const easeOut = 1 - Math.pow(1 - progress, 3);
+        setAnimatedScore(Math.round(target * easeOut));
+        
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        }
+      };
+      
+      requestAnimationFrame(animate);
+    }
+  }, [analysisResult]);
+
+  if (!analysisResult) {
+    return null;
+  }
+
+  const riskConfig = getRiskConfig(analysisResult.riskLevel);
   const RiskIcon = riskConfig.icon;
 
   const circumference = 2 * Math.PI * 45;
-  const strokeDashoffset = circumference - (mockResult.score / 100) * circumference;
+  const strokeDashoffset = circumference - (animatedScore / 100) * circumference;
+
+  // Dynamic color based on score
+  const getScoreColor = () => {
+    if (animatedScore < 20) return "hsl(var(--success))";
+    if (animatedScore < 50) return "hsl(var(--warning))";
+    return "hsl(var(--destructive))";
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -146,20 +151,23 @@ const ResultPage = () => {
                       cy="64"
                       r="45"
                       fill="none"
-                      stroke={`hsl(var(--${riskConfig.color}))`}
+                      stroke={getScoreColor()}
                       strokeWidth="8"
                       strokeLinecap="round"
                       strokeDasharray={circumference}
                       initial={{ strokeDashoffset: circumference }}
                       animate={{ strokeDashoffset }}
-                      transition={{ duration: 1, delay: 0.5 }}
+                      transition={{ duration: 1.5, ease: "easeOut" }}
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className={`text-3xl font-bold text-${riskConfig.color}`}>
-                      {mockResult.score}%
-                    </span>
-                    <span className="text-xs text-muted-foreground">Fake</span>
+                    <motion.span 
+                      className="text-3xl font-bold"
+                      style={{ color: getScoreColor() }}
+                    >
+                      {animatedScore}%
+                    </motion.span>
+                    <span className="text-xs text-muted-foreground">Risk</span>
                   </div>
                 </div>
 
@@ -170,76 +178,137 @@ const ResultPage = () => {
                     {riskConfig.label}
                   </div>
                   <h2 className="font-display text-2xl font-bold mb-2">
-                    {mockResult.jobTitle}
+                    {analysisResult.jobTitle || "Job Analysis Complete"}
                   </h2>
                   <p className="text-muted-foreground mb-2">
-                    {mockResult.companyName} • {mockResult.salary}
+                    {analysisResult.companyName && `${analysisResult.companyName}`}
+                    {analysisResult.salary && ` • ${analysisResult.salary}`}
+                    {!analysisResult.companyName && !analysisResult.salary && "Details extracted from input"}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {riskConfig.description}
                   </p>
-                  {mockResult.reportCount > 0 && (
-                    <div className="mt-4 flex items-center gap-2 text-sm text-destructive justify-center md:justify-start">
-                      <Flag className="h-4 w-4" />
-                      <span>Reported {mockResult.reportCount} times by other users</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </motion.div>
 
-            {/* Detected Issues */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="glass-card p-6"
-            >
-              <h3 className="font-display text-xl font-semibold mb-4 flex items-center gap-2">
-                <FileWarning className="h-5 w-5 text-destructive" />
-                Detected Issues ({mockResult.detectedIssues.length})
-              </h3>
-              <div className="space-y-3">
-                {mockResult.detectedIssues.map((issue, index) => (
-                  <div
-                    key={index}
-                    className="border border-border/50 rounded-xl overflow-hidden"
+            {/* Extracted Text Preview */}
+            {analysisResult.extractedText && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.15 }}
+                className="glass-card p-6"
+              >
+                <button
+                  onClick={() => setShowExtractedText(!showExtractedText)}
+                  className="w-full flex items-center justify-between"
+                >
+                  <h3 className="font-display text-lg font-semibold flex items-center gap-2">
+                    <Eye className="h-5 w-5 text-primary" />
+                    Extracted Text Preview
+                  </h3>
+                  {showExtractedText ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </button>
+                {showExtractedText && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    className="mt-4"
                   >
-                    <button
-                      onClick={() => setExpandedIssue(expandedIssue === index ? null : index)}
-                      className="w-full flex items-center justify-between p-4 hover:bg-muted/30 transition-colors"
+                    <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground whitespace-pre-wrap font-mono">
+                      {analysisResult.extractedText}
+                    </div>
+                  </motion.div>
+                )}
+              </motion.div>
+            )}
+
+            {/* Detected Issues */}
+            {analysisResult.detectedIssues.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="glass-card p-6"
+              >
+                <h3 className="font-display text-xl font-semibold mb-4 flex items-center gap-2">
+                  <FileWarning className="h-5 w-5 text-destructive" />
+                  Detected Issues ({analysisResult.detectedIssues.length})
+                </h3>
+                <div className="space-y-3">
+                  {analysisResult.detectedIssues.map((issue, index) => (
+                    <motion.div
+                      key={index}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.3 + index * 0.1 }}
+                      className="border border-border/50 rounded-xl overflow-hidden"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`w-2 h-2 rounded-full ${
-                          issue.severity === "high" ? "bg-destructive" : "bg-warning"
-                        }`} />
-                        <div className="text-left">
-                          <span className="text-xs text-muted-foreground">{issue.category}</span>
-                          <p className="font-medium text-sm">{issue.message}</p>
-                        </div>
-                      </div>
-                      {expandedIssue === index ? (
-                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                      ) : (
-                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                      )}
-                    </button>
-                    {expandedIssue === index && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        className="px-4 pb-4"
+                      <button
+                        onClick={() => setExpandedIssue(expandedIssue === index ? null : index)}
+                        className="w-full flex items-center justify-between p-4 hover:bg-muted/30 transition-colors"
                       >
-                        <p className="text-sm text-muted-foreground bg-muted/50 rounded-lg p-3">
-                          {issue.details}
-                        </p>
-                      </motion.div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </motion.div>
+                        <div className="flex items-center gap-3">
+                          <div className={`w-2 h-2 rounded-full ${
+                            issue.severity === "high" ? "bg-destructive" : 
+                            issue.severity === "medium" ? "bg-warning" : "bg-muted-foreground"
+                          }`} />
+                          <div className="text-left">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground">{issue.category}</span>
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                +{issue.weight} risk
+                              </span>
+                            </div>
+                            <p className="font-medium text-sm">{issue.message}</p>
+                          </div>
+                        </div>
+                        {expandedIssue === index ? (
+                          <ChevronUp className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                        )}
+                      </button>
+                      {expandedIssue === index && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="px-4 pb-4"
+                        >
+                          <p className="text-sm text-muted-foreground bg-muted/50 rounded-lg p-3">
+                            {issue.details}
+                          </p>
+                        </motion.div>
+                      )}
+                    </motion.div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
+            {/* No Issues Found (for safe jobs) */}
+            {analysisResult.detectedIssues.length === 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="glass-card p-6 border-success/30"
+              >
+                <div className="flex items-center gap-3 text-success">
+                  <CheckCircle className="h-6 w-6" />
+                  <h3 className="font-display text-xl font-semibold">No Red Flags Detected</h3>
+                </div>
+                <p className="text-muted-foreground mt-2 ml-9">
+                  Our AI analysis did not detect any common scam patterns in this job posting.
+                </p>
+              </motion.div>
+            )}
 
             {/* Safety Advice */}
             <motion.div
@@ -253,14 +322,45 @@ const ResultPage = () => {
                 Safety Recommendations
               </h3>
               <ul className="space-y-3">
-                {mockResult.safetyAdvice.map((advice, index) => (
-                  <li key={index} className="flex items-start gap-3">
+                {analysisResult.safetyAdvice.map((advice, index) => (
+                  <motion.li 
+                    key={index} 
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.4 + index * 0.1 }}
+                    className="flex items-start gap-3"
+                  >
                     <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
                     <span className="text-sm text-muted-foreground">{advice}</span>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             </motion.div>
+
+            {/* Processing Steps */}
+            {analysisResult.processingSteps && analysisResult.processingSteps.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.35 }}
+                className="glass-card p-6"
+              >
+                <h3 className="font-display text-lg font-semibold mb-4 flex items-center gap-2">
+                  <CheckCircle className="h-5 w-5 text-success" />
+                  Analysis Pipeline
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {analysisResult.processingSteps.map((step, index) => (
+                    <span
+                      key={index}
+                      className="text-xs px-3 py-1.5 rounded-full bg-success/10 text-success border border-success/20"
+                    >
+                      {step}
+                    </span>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             {/* Action Buttons */}
             <motion.div
