@@ -7,6 +7,7 @@ import { Footer } from "@/components/ui/Footer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { useJobAnalysis } from "@/hooks/useJobAnalysis";
 import {
   Image,
   FileText,
@@ -19,6 +20,7 @@ import {
   Loader2,
   Scan,
   AlertTriangle,
+  CheckCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -39,7 +41,16 @@ const ScanPage = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [textInput, setTextInput] = useState("");
   const [linkInput, setLinkInput] = useState("");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  
+  const {
+    isAnalyzing,
+    currentStep,
+    processingSteps,
+    analyzeFile,
+    analyzeText,
+    analyzeLink,
+    reset,
+  } = useJobAnalysis();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     setFiles(acceptedFiles);
@@ -59,7 +70,7 @@ const ScanPage = () => {
     maxFiles: 1,
   });
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (activeTab === "text" && !textInput.trim()) {
       toast.error("Please enter a message to analyze");
       return;
@@ -73,18 +84,74 @@ const ScanPage = () => {
       return;
     }
 
-    setIsAnalyzing(true);
-    
-    // Simulate analysis
-    setTimeout(() => {
-      setIsAnalyzing(false);
-      navigate("/result");
-    }, 2500);
+    try {
+      let result;
+      
+      if (activeTab === "text") {
+        result = await analyzeText(textInput);
+      } else if (activeTab === "link") {
+        result = await analyzeLink(linkInput);
+      } else {
+        result = await analyzeFile(files[0], activeTab);
+      }
+
+      if (result) {
+        // Navigate to result page with data
+        navigate("/result", { state: { analysisResult: result } });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Analysis failed";
+      toast.error(message);
+    }
   };
 
   const clearFiles = () => {
     setFiles([]);
   };
+
+  const renderProcessingOverlay = () => (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center"
+    >
+      <div className="glass-card p-8 max-w-md w-full mx-4">
+        <div className="text-center mb-6">
+          <div className="relative w-20 h-20 mx-auto mb-4">
+            <motion.div
+              animate={{ rotate: 360 }}
+              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+              className="absolute inset-0 border-4 border-primary/30 rounded-full"
+            />
+            <motion.div
+              animate={{ rotate: -360 }}
+              transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
+              className="absolute inset-2 border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent rounded-full"
+            />
+            <Scan className="absolute inset-0 m-auto h-8 w-8 text-primary" />
+          </div>
+          <h3 className="font-display text-xl font-semibold mb-2">Analyzing...</h3>
+          <p className="text-sm text-muted-foreground">{currentStep}</p>
+        </div>
+        
+        <div className="space-y-2">
+          {processingSteps.map((step, index) => (
+            <motion.div
+              key={index}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: index * 0.1 }}
+              className="flex items-center gap-2 text-sm"
+            >
+              <CheckCircle className="h-4 w-4 text-success flex-shrink-0" />
+              <span className="text-muted-foreground">{step}</span>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    </motion.div>
+  );
 
   const renderUploadZone = () => (
     <div
@@ -181,6 +248,10 @@ const ScanPage = () => {
       <Header />
       <div className="animated-bg" />
       
+      <AnimatePresence>
+        {isAnalyzing && renderProcessingOverlay()}
+      </AnimatePresence>
+      
       <main className="pt-32 pb-24">
         <div className="container mx-auto px-6">
           {/* Page Header */}
@@ -214,6 +285,7 @@ const ScanPage = () => {
                     setFiles([]);
                     setTextInput("");
                     setLinkInput("");
+                    reset();
                   }}
                   className={`scan-tab flex-col py-3 ${activeTab === tab.type ? "active" : ""}`}
                 >
