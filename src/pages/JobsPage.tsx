@@ -1,116 +1,57 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Header } from "@/components/ui/Header";
 import { Footer } from "@/components/ui/Footer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { JobFilters } from "@/components/jobs/JobFilters";
+import { JobCard } from "@/components/jobs/JobCard";
+import { JobDetailsModal } from "@/components/jobs/JobDetailsModal";
+import { UserProfileForm } from "@/components/jobs/UserProfileForm";
+import { useJobs, Job, JobFilters as JobFiltersType, UserProfile } from "@/hooks/useJobs";
 import {
-  Search,
-  MapPin,
   Briefcase,
-  Clock,
-  IndianRupee,
+  Loader2,
   CheckCircle,
-  ExternalLink,
-  Filter,
-  Building2,
-  Star,
-  TrendingUp,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  AlertCircle,
 } from "lucide-react";
 
-// Mock verified jobs data
-const verifiedJobs = [
-  {
-    id: 1,
-    title: "Senior React Developer",
-    company: "Infosys",
-    location: "Bengaluru, Karnataka",
-    salary: "₹18-28 LPA",
-    experience: "4-7 years",
-    postedDays: 2,
-    skills: ["React", "TypeScript", "Node.js"],
-    verified: true,
-    trending: true,
-    applyLink: "https://careers.infosys.com",
-  },
-  {
-    id: 2,
-    title: "Product Manager",
-    company: "Flipkart",
-    location: "Bengaluru, Karnataka",
-    salary: "₹25-40 LPA",
-    experience: "5-10 years",
-    postedDays: 1,
-    skills: ["Product Strategy", "Analytics", "Agile"],
-    verified: true,
-    trending: true,
-    applyLink: "https://www.flipkartcareers.com",
-  },
-  {
-    id: 3,
-    title: "Full Stack Developer",
-    company: "Razorpay",
-    location: "Bengaluru, Karnataka",
-    salary: "₹20-35 LPA",
-    experience: "3-6 years",
-    postedDays: 3,
-    skills: ["React", "Go", "PostgreSQL"],
-    verified: true,
-    trending: false,
-    applyLink: "https://razorpay.com/careers",
-  },
-  {
-    id: 4,
-    title: "Data Scientist",
-    company: "Swiggy",
-    location: "Bengaluru, Karnataka",
-    salary: "₹22-38 LPA",
-    experience: "3-6 years",
-    postedDays: 4,
-    skills: ["Python", "ML", "Deep Learning"],
-    verified: true,
-    trending: true,
-    applyLink: "https://careers.swiggy.com",
-  },
-  {
-    id: 5,
-    title: "DevOps Engineer",
-    company: "Paytm",
-    location: "Noida, UP",
-    salary: "₹15-25 LPA",
-    experience: "2-5 years",
-    postedDays: 1,
-    skills: ["AWS", "Kubernetes", "Terraform"],
-    verified: true,
-    trending: false,
-    applyLink: "https://paytm.com/careers",
-  },
-  {
-    id: 6,
-    title: "UI/UX Designer",
-    company: "CRED",
-    location: "Bengaluru, Karnataka",
-    salary: "₹18-30 LPA",
-    experience: "3-6 years",
-    postedDays: 5,
-    skills: ["Figma", "User Research", "Prototyping"],
-    verified: true,
-    trending: false,
-    applyLink: "https://cred.club/careers",
-  },
-];
-
 const JobsPage = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [locationFilter, setLocationFilter] = useState("");
+  const { jobs, loading, error, filterOptions, pagination, fetchJobs } = useJobs();
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [currentFilters, setCurrentFilters] = useState<JobFiltersType>({});
 
-  const filteredJobs = verifiedJobs.filter((job) => {
-    const matchesSearch = job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.skills.some(skill => skill.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesLocation = !locationFilter || job.location.toLowerCase().includes(locationFilter.toLowerCase());
-    return matchesSearch && matchesLocation;
-  });
+  // Initial fetch on mount
+  useEffect(() => {
+    fetchJobs({}, null);
+  }, [fetchJobs]);
+
+  const handleFilterChange = useCallback((filters: JobFiltersType) => {
+    setCurrentFilters(filters);
+    fetchJobs(filters, userProfile);
+  }, [fetchJobs, userProfile]);
+
+  const handleProfileSubmit = useCallback((profile: UserProfile) => {
+    setUserProfile(profile);
+    setShowProfile(false);
+    fetchJobs(currentFilters, profile);
+  }, [fetchJobs, currentFilters]);
+
+  const handlePageChange = useCallback((page: number) => {
+    const newFilters = { ...currentFilters, page };
+    setCurrentFilters(newFilters);
+    fetchJobs(newFilters, userProfile);
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [fetchJobs, currentFilters, userProfile]);
+
+  const handleViewDetails = useCallback((job: Job) => {
+    setSelectedJob(job);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background">
@@ -123,58 +64,87 @@ const JobsPage = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="text-center mb-12"
+            className="text-center mb-8"
           >
             <h1 className="font-display text-4xl md:text-5xl font-bold mb-4">
               Verified <span className="gradient-text">Job Opportunities</span>
             </h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-6">
               All jobs are from trusted companies with verified credentials. Apply directly with confidence.
             </p>
+            
+            {/* Personalization Toggle */}
+            {!userProfile && !showProfile && (
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => setShowProfile(true)}
+              >
+                <Sparkles className="h-4 w-4" />
+                Get Personalized Recommendations
+              </Button>
+            )}
+            
+            {userProfile && (
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm">
+                <Sparkles className="h-4 w-4" />
+                <span>Showing personalized results based on your profile</span>
+                <button
+                  onClick={() => {
+                    setUserProfile(null);
+                    fetchJobs(currentFilters, null);
+                  }}
+                  className="ml-2 hover:text-primary/70"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </motion.div>
 
-          {/* Search & Filters */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="glass-card p-4 md:p-6 mb-8"
-          >
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                <Input
-                  placeholder="Search jobs, companies, or skills..."
-                  className="h-12 pl-12 bg-muted/50 border-muted"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-              <div className="w-full md:w-64 relative">
-                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                <Input
-                  placeholder="Location..."
-                  className="h-12 pl-12 bg-muted/50 border-muted"
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                />
-              </div>
-              <Button className="h-12 px-6 btn-primary-gradient">
-                <Filter className="mr-2 h-4 w-4" />
-                Filters
-              </Button>
-            </div>
-          </motion.div>
+          {/* User Profile Form */}
+          <AnimatePresence>
+            {showProfile && (
+              <UserProfileForm
+                onSubmit={handleProfileSubmit}
+                onClose={() => setShowProfile(false)}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* Filters */}
+          <JobFilters
+            onFilterChange={handleFilterChange}
+            filterOptions={filterOptions}
+            loading={loading}
+          />
 
           {/* Results Count */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2 }}
-            className="mb-6 flex items-center justify-between"
+            className="mb-6 flex items-center justify-between flex-wrap gap-4"
           >
             <p className="text-muted-foreground">
-              Showing <span className="text-foreground font-medium">{filteredJobs.length}</span> verified jobs
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading jobs...
+                </span>
+              ) : (
+                <>
+                  Showing{" "}
+                  <span className="text-foreground font-medium">
+                    {jobs.length}
+                  </span>{" "}
+                  of{" "}
+                  <span className="text-foreground font-medium">
+                    {pagination.total}
+                  </span>{" "}
+                  verified jobs
+                </>
+              )}
             </p>
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle className="h-4 w-4 text-success" />
@@ -182,85 +152,74 @@ const JobsPage = () => {
             </div>
           </motion.div>
 
-          {/* Job Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {filteredJobs.map((job, index) => (
-              <motion.div
-                key={job.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 + index * 0.05 }}
-                className="job-card"
+          {/* Error State */}
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="glass-card p-6 mb-8 border-destructive/30"
+            >
+              <div className="flex items-center gap-3 text-destructive">
+                <AlertCircle className="h-5 w-5" />
+                <p>{error}</p>
+              </div>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => fetchJobs(currentFilters, userProfile)}
               >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center flex-shrink-0">
-                      <Building2 className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="font-semibold">{job.title}</h3>
-                        {job.trending && (
-                          <span className="flex items-center gap-1 text-xs text-warning">
-                            <TrendingUp className="h-3 w-3" />
-                            Trending
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{job.company}</p>
+                Try Again
+              </Button>
+            </motion.div>
+          )}
+
+          {/* Loading State */}
+          {loading && jobs.length === 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {[...Array(6)].map((_, i) => (
+                <div
+                  key={i}
+                  className="glass-card p-6 animate-pulse"
+                >
+                  <div className="flex items-start gap-4 mb-4">
+                    <div className="w-12 h-12 rounded-xl bg-muted" />
+                    <div className="flex-1">
+                      <div className="h-5 w-2/3 bg-muted rounded mb-2" />
+                      <div className="h-4 w-1/3 bg-muted rounded" />
                     </div>
                   </div>
-                  {job.verified && (
-                    <span className="verified-badge">
-                      <CheckCircle className="h-3 w-3" />
-                      Verified
-                    </span>
-                  )}
+                  <div className="flex gap-4 mb-4">
+                    <div className="h-4 w-24 bg-muted rounded" />
+                    <div className="h-4 w-24 bg-muted rounded" />
+                    <div className="h-4 w-24 bg-muted rounded" />
+                  </div>
+                  <div className="flex gap-2 mb-4">
+                    <div className="h-6 w-16 bg-muted rounded-full" />
+                    <div className="h-6 w-16 bg-muted rounded-full" />
+                    <div className="h-6 w-16 bg-muted rounded-full" />
+                  </div>
+                  <div className="h-10 bg-muted rounded-xl" />
                 </div>
+              ))}
+            </div>
+          )}
 
-                <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mb-4">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-4 w-4" />
-                    {job.location}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <IndianRupee className="h-4 w-4" />
-                    {job.salary}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Briefcase className="h-4 w-4" />
-                    {job.experience}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="h-4 w-4" />
-                    {job.postedDays}d ago
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {job.skills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="px-3 py-1 rounded-full bg-muted text-xs font-medium"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-
-                <Button 
-                  className="w-full btn-primary-gradient"
-                  onClick={() => window.open(job.applyLink, "_blank")}
-                >
-                  Apply Now
-                  <ExternalLink className="ml-2 h-4 w-4" />
-                </Button>
-              </motion.div>
-            ))}
-          </div>
+          {/* Job Cards */}
+          {!loading && jobs.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {jobs.map((job, index) => (
+                <JobCard
+                  key={job.id}
+                  job={job}
+                  index={index}
+                  onViewDetails={handleViewDetails}
+                />
+              ))}
+            </div>
+          )}
 
           {/* No Results */}
-          {filteredJobs.length === 0 && (
+          {!loading && jobs.length === 0 && !error && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -268,15 +227,87 @@ const JobsPage = () => {
             >
               <Briefcase className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
               <h3 className="font-display text-xl font-semibold mb-2">No jobs found</h3>
-              <p className="text-muted-foreground">
+              <p className="text-muted-foreground mb-6">
                 Try adjusting your search or filters
               </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCurrentFilters({});
+                  fetchJobs({}, userProfile);
+                }}
+              >
+                Clear Filters
+              </Button>
+            </motion.div>
+          )}
+
+          {/* Pagination */}
+          {!loading && pagination.totalPages > 1 && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex items-center justify-center gap-2 mt-8"
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handlePageChange(pagination.page - 1)}
+                disabled={pagination.page === 1}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              
+              <div className="flex items-center gap-1">
+                {[...Array(Math.min(5, pagination.totalPages))].map((_, i) => {
+                  let pageNum: number;
+                  if (pagination.totalPages <= 5) {
+                    pageNum = i + 1;
+                  } else if (pagination.page <= 3) {
+                    pageNum = i + 1;
+                  } else if (pagination.page >= pagination.totalPages - 2) {
+                    pageNum = pagination.totalPages - 4 + i;
+                  } else {
+                    pageNum = pagination.page - 2 + i;
+                  }
+                  
+                  return (
+                    <Button
+                      key={pageNum}
+                      variant={pagination.page === pageNum ? "default" : "outline"}
+                      size="sm"
+                      className="w-10"
+                      onClick={() => handlePageChange(pageNum)}
+                    >
+                      {pageNum}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handlePageChange(pagination.page + 1)}
+                disabled={pagination.page === pagination.totalPages}
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </motion.div>
           )}
         </div>
       </main>
 
       <Footer />
+
+      {/* Job Details Modal */}
+      <JobDetailsModal
+        job={selectedJob}
+        isOpen={selectedJob !== null}
+        onClose={() => setSelectedJob(null)}
+      />
     </div>
   );
 };

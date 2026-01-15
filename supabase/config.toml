@@ -1,1 +1,4 @@
 project_id = "ronsesuggxfdcnxginho"
+
+[functions.get-jobs]
+verify_jwt = false

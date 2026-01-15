@@ -14,7 +14,120 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      jobs: {
+        Row: {
+          application_deadline: string | null
+          apply_link: string
+          benefits: string[] | null
+          category: string
+          company_name: string
+          company_verified: boolean
+          created_at: string
+          description: string | null
+          education_level: string
+          experience_max: number | null
+          experience_min: number
+          id: string
+          is_remote: boolean
+          job_type: string
+          location: string
+          posting_date: string
+          required_skills: string[]
+          salary_max: number | null
+          salary_min: number | null
+          title: string
+          trust_score: number
+        }
+        Insert: {
+          application_deadline?: string | null
+          apply_link: string
+          benefits?: string[] | null
+          category: string
+          company_name: string
+          company_verified?: boolean
+          created_at?: string
+          description?: string | null
+          education_level: string
+          experience_max?: number | null
+          experience_min?: number
+          id?: string
+          is_remote?: boolean
+          job_type?: string
+          location: string
+          posting_date?: string
+          required_skills?: string[]
+          salary_max?: number | null
+          salary_min?: number | null
+          title: string
+          trust_score?: number
+        }
+        Update: {
+          application_deadline?: string | null
+          apply_link?: string
+          benefits?: string[] | null
+          category?: string
+          company_name?: string
+          company_verified?: boolean
+          created_at?: string
+          description?: string | null
+          education_level?: string
+          experience_max?: number | null
+          experience_min?: number
+          id?: string
+          is_remote?: boolean
+          job_type?: string
+          location?: string
+          posting_date?: string
+          required_skills?: string[]
+          salary_max?: number | null
+          salary_min?: number | null
+          title?: string
+          trust_score?: number
+        }
+        Relationships: []
+      }
+      user_job_profiles: {
+        Row: {
+          created_at: string
+          education_level: string | null
+          experience_years: number
+          id: string
+          preferred_domains: string[]
+          preferred_job_types: string[]
+          preferred_locations: string[]
+          session_id: string | null
+          skills: string[]
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          education_level?: string | null
+          experience_years?: number
+          id?: string
+          preferred_domains?: string[]
+          preferred_job_types?: string[]
+          preferred_locations?: string[]
+          session_id?: string | null
+          skills?: string[]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          education_level?: string | null
+          experience_years?: number
+          id?: string
+          preferred_domains?: string[]
+          preferred_job_types?: string[]
+          preferred_locations?: string[]
+          session_id?: string | null
+          skills?: string[]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
