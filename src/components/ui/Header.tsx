@@ -8,7 +8,6 @@ const navItems = [
   { name: "Home", path: "/" },
   { name: "Scan Job", path: "/scan" },
   { name: "Find Jobs", path: "/jobs" },
-  { name: "Report Scam", path: "/report" },
 ];
 
 export function Header() {
