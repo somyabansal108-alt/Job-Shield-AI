@@ -5,9 +5,8 @@ import { Footer } from "@/components/ui/Footer";
 import { Button } from "@/components/ui/button";
 import { JobFilters } from "@/components/jobs/JobFilters";
 import { JobCard } from "@/components/jobs/JobCard";
-import { JobDetailsModal } from "@/components/jobs/JobDetailsModal";
 import { UserProfileForm } from "@/components/jobs/UserProfileForm";
-import { useJobs, Job, JobFilters as JobFiltersType, UserProfile } from "@/hooks/useJobs";
+import { useJobs, JobFilters as JobFiltersType, UserProfile } from "@/hooks/useJobs";
 import {
   Briefcase,
   Loader2,
@@ -20,7 +19,6 @@ import {
 
 const JobsPage = () => {
   const { jobs, loading, error, filterOptions, pagination, fetchJobs } = useJobs();
-  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [currentFilters, setCurrentFilters] = useState<JobFiltersType>({});
@@ -48,10 +46,6 @@ const JobsPage = () => {
     // Scroll to top
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [fetchJobs, currentFilters, userProfile]);
-
-  const handleViewDetails = useCallback((job: Job) => {
-    setSelectedJob(job);
-  }, []);
 
   return (
     <div className="min-h-screen bg-background">
@@ -212,7 +206,6 @@ const JobsPage = () => {
                   key={job.id}
                   job={job}
                   index={index}
-                  onViewDetails={handleViewDetails}
                 />
               ))}
             </div>
@@ -301,13 +294,6 @@ const JobsPage = () => {
       </main>
 
       <Footer />
-
-      {/* Job Details Modal */}
-      <JobDetailsModal
-        job={selectedJob}
-        isOpen={selectedJob !== null}
-        onClose={() => setSelectedJob(null)}
-      />
     </div>
   );
 };
