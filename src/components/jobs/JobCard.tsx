@@ -1,5 +1,5 @@
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Button } from '@/components/ui/button';
 import { Job } from '@/hooks/useJobs';
 import {
   Building2,
@@ -8,19 +8,19 @@ import {
   Briefcase,
   Clock,
   CheckCircle,
-  ExternalLink,
   TrendingUp,
   Star,
   Sparkles,
+  ChevronRight,
 } from 'lucide-react';
 
 interface JobCardProps {
   job: Job;
   index: number;
-  onViewDetails?: (job: Job) => void;
 }
 
-export function JobCard({ job, index, onViewDetails }: JobCardProps) {
+export function JobCard({ job, index }: JobCardProps) {
+  const navigate = useNavigate();
   const formatSalary = (min: number | null, max: number | null) => {
     if (!min && !max) return 'Not disclosed';
     
@@ -166,23 +166,14 @@ export function JobCard({ job, index, onViewDetails }: JobCardProps) {
         </span>
       </div>
 
-      {/* Actions */}
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          className="flex-1"
-          onClick={() => onViewDetails?.(job)}
-        >
-          View Details
-        </Button>
-        <Button
-          className="flex-1 btn-primary-gradient"
-          onClick={() => window.open(job.apply_link, '_blank')}
-        >
-          Apply Now
-          <ExternalLink className="ml-2 h-4 w-4" />
-        </Button>
-      </div>
+      {/* View Details Button */}
+      <button
+        onClick={() => navigate(`/jobs/${job.id}`)}
+        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary font-medium transition-colors"
+      >
+        View Details & Apply
+        <ChevronRight className="h-4 w-4" />
+      </button>
     </motion.div>
   );
 }
