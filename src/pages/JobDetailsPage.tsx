@@ -259,18 +259,28 @@ export default function JobDetailsPage() {
             {/* Right Column - Sidebar */}
             <div className="space-y-6">
               {/* Apply Card */}
-              <div className="glass-panel p-6 sticky top-24">
-                <h2 className="text-lg font-semibold mb-4">Apply for this Job</h2>
+              <div className="glass-panel p-6 sticky top-24 border border-primary/20 bg-gradient-to-br from-primary/5 to-secondary/5">
+                <div className="text-center mb-5">
+                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-primary to-secondary mb-3">
+                    <Briefcase className="h-7 w-7 text-white" />
+                  </div>
+                  <h2 className="text-xl font-bold">Ready to Apply?</h2>
+                  <p className="text-sm text-muted-foreground mt-1">Take the next step in your career</p>
+                </div>
+                
                 <Button
-                  className="w-full btn-primary-gradient text-lg py-6 mb-4"
+                  size="lg"
+                  className="w-full bg-gradient-to-r from-primary via-primary to-secondary hover:opacity-90 text-primary-foreground font-semibold text-base py-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 group"
                   onClick={() => window.open(job.apply_link, '_blank')}
                 >
-                  Apply on Company Website
-                  <ExternalLink className="ml-2 h-5 w-5" />
+                  <span>Apply Now</span>
+                  <ExternalLink className="ml-2 h-5 w-5 group-hover:translate-x-1 transition-transform" />
                 </Button>
-                <p className="text-xs text-muted-foreground text-center">
-                  You will be redirected to the company's official career page
-                </p>
+                
+                <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <Shield className="h-4 w-4 text-success" />
+                  <span>Secure redirect to official company page</span>
+                </div>
               </div>
 
               {/* Job Details Card */}
