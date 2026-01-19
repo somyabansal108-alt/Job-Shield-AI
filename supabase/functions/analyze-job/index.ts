@@ -25,13 +25,173 @@ interface AnalysisResult {
   processingSteps: string[];
 }
 
+// Input validation constants
+const MAX_TEXT_LENGTH = 50000; // 50KB max text
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB max file size
+const ALLOWED_INPUT_TYPES = ["text", "link", "image", "pdf", "qr", "video"];
+
+// Validate URL to prevent SSRF attacks
+function isValidPublicUrl(urlString: string): { valid: boolean; error?: string } {
+  try {
+    const url = new URL(urlString);
+    
+    // Only allow http and https protocols
+    if (!["http:", "https:"].includes(url.protocol)) {
+      return { valid: false, error: "Only HTTP and HTTPS URLs are allowed" };
+    }
+    
+    // Block internal/localhost URLs to prevent SSRF
+    const hostname = url.hostname.toLowerCase();
+    const blockedPatterns = [
+      "localhost",
+      "127.0.0.1",
+      "0.0.0.0",
+      "::1",
+      "[::1]",
+    ];
+    
+    if (blockedPatterns.includes(hostname)) {
+      return { valid: false, error: "Internal URLs are not allowed" };
+    }
+    
+    // Block private IP ranges
+    const ipV4Pattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+    const match = hostname.match(ipV4Pattern);
+    if (match) {
+      const [, a, b, c] = match.map(Number);
+      // 10.x.x.x, 172.16-31.x.x, 192.168.x.x
+      if (
+        a === 10 ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        a === 169 && b === 254 // Link-local
+      ) {
+        return { valid: false, error: "Private IP addresses are not allowed" };
+      }
+    }
+    
+    return { valid: true };
+  } catch {
+    return { valid: false, error: "Invalid URL format" };
+  }
+}
+
+// Sanitize text to prevent prompt injection
+function sanitizeTextForPrompt(text: string): string {
+  return text
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "") // Remove control characters except newlines and tabs
+    .replace(/\r\n/g, "\n") // Normalize line endings
+    .replace(/\r/g, "\n")
+    .trim()
+    .substring(0, MAX_TEXT_LENGTH);
+}
+
+// Estimate base64 file size
+function estimateBase64FileSize(base64String: string): number {
+  // Remove data URL prefix if present
+  const base64Data = base64String.replace(/^data:[^;]+;base64,/, "");
+  // Base64 encoding increases size by ~33%, so multiply by 0.75 to get approximate original size
+  return Math.ceil(base64Data.length * 0.75);
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { inputType, content, fileName } = await req.json();
+    // Parse and validate request body
+    let requestBody;
+    try {
+      requestBody = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Invalid request",
+          message: "Request body must be valid JSON",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { inputType, content, fileName } = requestBody;
+    
+    // Validate input type
+    if (!inputType || !ALLOWED_INPUT_TYPES.includes(inputType)) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Invalid input type",
+          message: `Input type must be one of: ${ALLOWED_INPUT_TYPES.join(", ")}`,
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    
+    // Validate content exists
+    if (!content || typeof content !== "string" || content.trim().length === 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Missing content",
+          message: "Content field is required and must be a non-empty string",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    
+    // Validate based on input type
+    if (inputType === "text") {
+      if (content.length > MAX_TEXT_LENGTH) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "Text too long",
+            message: `Text content must be less than ${MAX_TEXT_LENGTH} characters`,
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    } else if (inputType === "link") {
+      const urlValidation = isValidPublicUrl(content);
+      if (!urlValidation.valid) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "Invalid URL",
+            message: urlValidation.error || "Please provide a valid public URL",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    } else if (["image", "pdf", "qr", "video"].includes(inputType)) {
+      // Validate file size for base64 data URLs
+      const estimatedSize = estimateBase64FileSize(content);
+      if (estimatedSize > MAX_FILE_SIZE) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "File too large",
+            message: `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB`,
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      
+      // Validate data URL format
+      if (!content.startsWith("data:")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "Invalid file format",
+            message: "File content must be a valid data URL",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     console.log(`Processing ${inputType} input...`);
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
@@ -44,14 +204,14 @@ serve(async (req) => {
 
     // Step 1: Extract text based on input type
     if (inputType === "text") {
-      textToAnalyze = content;
+      textToAnalyze = sanitizeTextForPrompt(content);
       processingSteps.push("✓ Text input received");
     } else if (inputType === "link") {
-      textToAnalyze = content;
+      textToAnalyze = sanitizeTextForPrompt(content);
       processingSteps.push("✓ URL received for analysis");
     } else if (inputType === "image" || inputType === "pdf" || inputType === "qr") {
       // For image/PDF/QR, we use vision capabilities
-      processingSteps.push(`✓ ${inputType.toUpperCase()} file received: ${fileName}`);
+      processingSteps.push(`✓ ${inputType.toUpperCase()} file received: ${fileName || "unknown"}`);
       
       // Use Gemini's vision to extract text
       const visionResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -87,12 +247,13 @@ serve(async (req) => {
         textToAnalyze = "Unable to extract text from image";
       } else {
         const visionData = await visionResponse.json();
-        textToAnalyze = visionData.choices?.[0]?.message?.content || "";
+        const extractedText = visionData.choices?.[0]?.message?.content || "";
+        textToAnalyze = sanitizeTextForPrompt(extractedText);
         processingSteps.push("✓ OCR text extraction completed");
       }
     } else if (inputType === "video") {
-      processingSteps.push(`✓ Video file received: ${fileName}`);
-      textToAnalyze = content || "Video analysis - frame extraction not available";
+      processingSteps.push(`✓ Video file received: ${fileName || "unknown"}`);
+      textToAnalyze = sanitizeTextForPrompt(content) || "Video analysis - frame extraction not available";
       processingSteps.push("✓ Video metadata analyzed");
     }
 
@@ -110,12 +271,15 @@ serve(async (req) => {
 
     processingSteps.push("✓ Sending to AI analysis engine");
 
+    // Truncate text for prompt to prevent excessive token usage
+    const truncatedText = textToAnalyze.substring(0, 10000);
+
     // Step 2: AI Analysis using Lovable AI
     const analysisPrompt = `You are a job scam detection expert. Analyze this job posting/message and return a JSON response.
 
 TEXT TO ANALYZE:
 """
-${textToAnalyze}
+${truncatedText}
 """
 
 Analyze for these SPECIFIC risk factors and assign weights:
