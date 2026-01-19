@@ -203,8 +203,15 @@ serve(async (req) => {
     const { data: jobs, error, count } = await query;
 
     if (error) {
+      // Log detailed error for debugging (server-side only)
       console.error('Database error:', error);
-      throw new Error(`Failed to fetch jobs: ${error.message}`);
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Unable to fetch jobs. Please try again later.",
+        }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     console.log(`Found ${jobs?.length || 0} jobs out of ${count || 0} total`);
@@ -336,12 +343,14 @@ serve(async (req) => {
       }
     );
   } catch (error) {
+    // Log detailed error for debugging (server-side only)
     console.error('Error in get-jobs function:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Failed to fetch jobs';
+    
+    // Return generic user-friendly error message
     return new Response(
       JSON.stringify({
         success: false,
-        error: errorMessage,
+        error: "An error occurred while fetching jobs. Please try again.",
       }),
       {
         status: 500,
