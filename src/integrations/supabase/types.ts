@@ -95,7 +95,6 @@ export type Database = {
           preferred_domains: string[]
           preferred_job_types: string[]
           preferred_locations: string[]
-          session_id: string | null
           skills: string[]
           updated_at: string
           user_id: string | null
@@ -108,7 +107,6 @@ export type Database = {
           preferred_domains?: string[]
           preferred_job_types?: string[]
           preferred_locations?: string[]
-          session_id?: string | null
           skills?: string[]
           updated_at?: string
           user_id?: string | null
@@ -121,7 +119,6 @@ export type Database = {
           preferred_domains?: string[]
           preferred_job_types?: string[]
           preferred_locations?: string[]
-          session_id?: string | null
           skills?: string[]
           updated_at?: string
           user_id?: string | null
