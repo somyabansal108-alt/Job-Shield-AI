@@ -196,7 +196,15 @@ serve(async (req) => {
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
+      console.error("LOVABLE_API_KEY is not configured");
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Service temporarily unavailable",
+          message: "Please try again later.",
+        }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const processingSteps: string[] = [];
@@ -371,7 +379,11 @@ Return ONLY valid JSON with this exact structure:
           { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      throw new Error(`AI API error: ${aiResponse.status}`);
+      console.error(`AI API error: ${aiResponse.status}`);
+      return new Response(
+        JSON.stringify({ success: false, error: "Analysis service temporarily unavailable. Please try again later." }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const aiData = await aiResponse.json();
@@ -385,7 +397,10 @@ Return ONLY valid JSON with this exact structure:
       analysis = JSON.parse(analysisContent);
     } catch (parseError) {
       console.error("JSON parse error:", parseError, "Content:", analysisContent);
-      throw new Error("Failed to parse AI analysis response");
+      return new Response(
+        JSON.stringify({ success: false, error: "Unable to process the analysis result. Please try again." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     processingSteps.push("✓ AI scam pattern analysis completed");
@@ -480,10 +495,15 @@ Return ONLY valid JSON with this exact structure:
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error) {
+    // Log detailed error for debugging (server-side only)
     console.error("Analysis error:", error);
-    const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
+    
+    // Return generic user-friendly error message
     return new Response(
-      JSON.stringify({ success: false, error: errorMessage }),
+      JSON.stringify({ 
+        success: false, 
+        error: "An error occurred during analysis. Please try again." 
+      }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
