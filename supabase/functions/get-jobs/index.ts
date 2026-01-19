@@ -7,6 +7,12 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Input validation constants
+const MAX_PAGE = 1000;
+const MAX_LIMIT = 100;
+const MAX_SEARCH_LENGTH = 200;
+const MAX_FILTER_STRING_LENGTH = 100;
+
 interface JobFilters {
   category?: string;
   location?: string;
@@ -21,12 +27,95 @@ interface JobFilters {
   limit?: number;
 }
 
+// Sanitize string input to prevent injection
+function sanitizeString(input: unknown, maxLength: number = MAX_FILTER_STRING_LENGTH): string | undefined {
+  if (typeof input !== "string") return undefined;
+  return input
+    .replace(/[<>'"`;\\]/g, "") // Remove potentially dangerous characters
+    .trim()
+    .substring(0, maxLength) || undefined;
+}
+
+// Validate and sanitize number input
+function sanitizeNumber(input: unknown, min: number = 0, max: number = Number.MAX_SAFE_INTEGER): number | undefined {
+  if (input === undefined || input === null) return undefined;
+  const num = Number(input);
+  if (isNaN(num)) return undefined;
+  return Math.max(min, Math.min(max, Math.floor(num)));
+}
+
+// Validate filters object
+function validateFilters(rawFilters: unknown): JobFilters {
+  if (!rawFilters || typeof rawFilters !== "object") return {};
+  
+  const filters = rawFilters as Record<string, unknown>;
+  
+  return {
+    category: sanitizeString(filters.category),
+    location: sanitizeString(filters.location),
+    jobType: sanitizeString(filters.jobType),
+    experienceYears: sanitizeNumber(filters.experienceYears, 0, 50),
+    salaryMin: sanitizeNumber(filters.salaryMin, 0),
+    salaryMax: sanitizeNumber(filters.salaryMax, 0),
+    skills: Array.isArray(filters.skills) 
+      ? filters.skills
+          .filter((s): s is string => typeof s === "string")
+          .map(s => sanitizeString(s) || "")
+          .filter(s => s.length > 0)
+          .slice(0, 20) // Max 20 skills
+      : undefined,
+    verifiedOnly: typeof filters.verifiedOnly === "boolean" ? filters.verifiedOnly : undefined,
+    search: sanitizeString(filters.search, MAX_SEARCH_LENGTH),
+    page: sanitizeNumber(filters.page, 1, MAX_PAGE),
+    limit: sanitizeNumber(filters.limit, 1, MAX_LIMIT),
+  };
+}
+
 interface UserProfile {
   skills: string[];
   experienceYears: number;
   preferredDomains: string[];
   preferredLocations: string[];
   preferredJobTypes: string[];
+}
+
+// Validate user profile
+function validateUserProfile(rawProfile: unknown): UserProfile | null {
+  if (!rawProfile || typeof rawProfile !== "object") return null;
+  
+  const profile = rawProfile as Record<string, unknown>;
+  
+  return {
+    skills: Array.isArray(profile.skills)
+      ? profile.skills
+          .filter((s): s is string => typeof s === "string")
+          .map(s => sanitizeString(s) || "")
+          .filter(s => s.length > 0)
+          .slice(0, 50)
+      : [],
+    experienceYears: sanitizeNumber(profile.experienceYears, 0, 50) || 0,
+    preferredDomains: Array.isArray(profile.preferredDomains)
+      ? profile.preferredDomains
+          .filter((s): s is string => typeof s === "string")
+          .map(s => sanitizeString(s) || "")
+          .filter(s => s.length > 0)
+          .slice(0, 20)
+      : [],
+    preferredLocations: Array.isArray(profile.preferredLocations)
+      ? profile.preferredLocations
+          .filter((s): s is string => typeof s === "string")
+          .map(s => sanitizeString(s) || "")
+          .filter(s => s.length > 0)
+          .slice(0, 20)
+      : [],
+    preferredJobTypes: Array.isArray(profile.preferredJobTypes)
+      ? profile.preferredJobTypes
+          .filter((s): s is string => typeof s === "string")
+          .map(s => sanitizeString(s) || "")
+          .filter(s => s.length > 0)
+          .slice(0, 10)
+      : [],
+  };
 }
 
 serve(async (req) => {
@@ -40,9 +129,23 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const body = await req.json();
-    const filters: JobFilters = body.filters || {};
-    const userProfile: UserProfile | null = body.userProfile || null;
+    // Parse and validate request body
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Invalid request body",
+        }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Validate and sanitize all inputs
+    const filters = validateFilters(body.filters);
+    const userProfile = validateUserProfile(body.userProfile);
     
     const page = filters.page || 1;
     const limit = filters.limit || 20;
